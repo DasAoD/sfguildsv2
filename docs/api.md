@@ -367,6 +367,21 @@ Detaillierte Kampfhistorie eines Spielers.
 
 ---
 
+### `POST /api/yearly_share.php`
+Teilen-Links der Jahresstatistik. Der Link `/share.php?t=TOKEN` zeigt die Auswertung ohne Login, bis zum Ablaufdatum (einschließlich) oder bis er gesperrt wird.
+
+**Auth:** admin
+
+**Body (JSON):**
+
+    { "action": "create", "guild_id": 1, "year": 2026, "expires_on": "2027-03-31" }
+    { "action": "update", "token": "...", "expires_on": "2027-06-30" }
+    { "action": "revoke", "token": "..." }
+
+**Response:** `{ "success": true }`
+
+---
+
 ## S&F-Account-Verwaltung
 
 ### `GET /api/sf_account_manage.php`
