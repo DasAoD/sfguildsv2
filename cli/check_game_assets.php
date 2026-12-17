@@ -1,8 +1,8 @@
 <?php
 /**
- * Legt geänderte Item-Bundles des Spiels in storage/game_assets/staging/ ab
- * (siehe install/GAME_ASSETS_CHECK.md). Die Bundles werden nur geladen, nie
- * entpackt oder ausgeführt.
+ * Legt geänderte Item-Bundles des Spiels in storage/game_assets/staging/ ab und
+ * ruft publish_game_assets.py für Zuschnitt und PR auf (siehe
+ * install/GAME_ASSETS_CHECK.md). Bundle-Inhalte werden nie ausgeführt.
  *
  * Der Asset-Pfad (sfprodX.Y.Z) steht nur in der data-Datei des Client-Builds,
  * die deshalb nur bei einem neuen Build geladen wird. Der erste Lauf speichert
@@ -19,6 +19,8 @@ const CDN_ASSETS_URL = 'https://cdn.sfgame.net/res/sfgame3/assets';
 const DATA_URL_PATTERN = '#^https://cdn\.sfgame\.net/res/sfgame3/Build/[0-9.]+/[0-9a-f]{32}\.data(\.gz)?$#';
 const MAX_DATA_BYTES = 200 * 1024 * 1024;
 const MAX_BUNDLE_BYTES = 20 * 1024 * 1024;
+
+const PYTHON_BIN = '/opt/unitypy-venv/bin/python';
 
 const BUNDLES = [
     'warriorweapons_sd', 'mageweapons_sd', 'scoutweapons_sd',
@@ -196,13 +198,26 @@ try {
 
 $stagingDir = "storage/game_assets/staging/{$assetPath}";
 if ($staged) {
+    // Fehlende Icons zuschneiden und PR öffnen; ein Fehler hier darf die Meldung nicht verhindern
+    $cmd = [PYTHON_BIN, '-I', __DIR__ . '/publish_game_assets.py', "{$storageDir}/staging/{$assetPath}"];
+    $proc = is_executable(PYTHON_BIN) ? @proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes) : false;
+    if (is_resource($proc)) {
+        $iconResult = trim((string)stream_get_contents($pipes[1]));
+        fclose($pipes[1]);
+        if (proc_close($proc) !== 0) {
+            logError('Spiel-Assets: Icons/PR fehlgeschlagen', ['Ausgabe' => mb_substr($iconResult, -500)]);
+        }
+    } else {
+        $iconResult = 'UnityPy fehlt, Icons nicht zugeschnitten.';
+    }
+    echo $iconResult . "\n";
     logActivity('Spiel-Assets geändert', ['Bundles' => implode(', ', $staged), 'Pfad' => $stagingDir]);
     echo "Neu in {$stagingDir}: " . implode(', ', $staged) . "\n";
     notify(
         'sfguilds: Spiel-Assets geändert',
         count($staged) . " Bundle(s) geändert (Client-Build {$productVersion}):\n" . implode("\n", $staged)
-            . "\n\nAbgelegt in {$stagingDir} auf dns1. Weiter mit AssetRipper, siehe install/GAME_ASSETS_CHECK.md.",
-        count($staged) . ' Bundle(s) geändert (' . $productVersion . '): ' . implode(', ', array_slice($staged, 0, 6)) . (count($staged) > 6 ? ' …' : '')
+            . "\n\nAbgelegt in {$stagingDir} auf dns1.\n\n{$iconResult}\n\nSiehe install/GAME_ASSETS_CHECK.md.",
+        count($staged) . ' Bundle(s) geändert (' . $productVersion . '): ' . implode(', ', array_slice($staged, 0, 6)) . (count($staged) > 6 ? ' …' : '') . "\n" . mb_substr($iconResult, -300)
     );
 } elseif ($newBuild && !$errors) {
     logActivity('Neuer Spiel-Client-Build', ['Version' => $productVersion, 'Pfad' => $assetPath]);
